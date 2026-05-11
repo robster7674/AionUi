@@ -265,6 +265,8 @@ export const createAcpAgent = async (options: ICreateConversationParams): Promis
       isHealthCheck: extra.isHealthCheck,
       // Team ownership — used by sidebar filter to hide team-owned conversations
       ...(extra.teamId ? { teamId: extra.teamId } : {}),
+      // SSH tunnel config for remote ACP agent connections
+      ...(extra.sshConfig ? { sshConfig: extra.sshConfig } : {}),
     },
     createTime: Date.now(),
     modifyTime: Date.now(),

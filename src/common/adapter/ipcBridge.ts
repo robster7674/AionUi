@@ -978,6 +978,15 @@ export interface ICreateConversationParams {
     extraSkillPaths?: string[];
     /** Builtin skill names to exclude from auto-injection (e.g. 'cron' for cron-spawned conversations) */
     excludeBuiltinSkills?: string[];
+    /** SSH tunnel config for connecting to a remote ACP agent.
+     *  When set, the agent is spawned via: ssh user@host hermes acp
+     *  No changes required on the remote Hermes side. */
+    sshConfig?: {
+      host: string;
+      port?: number;
+      user: string;
+      extraFlags?: string;
+    };
     /** Team ownership — conversations with teamId are hidden from the sidebar */
     teamId?: string;
   };

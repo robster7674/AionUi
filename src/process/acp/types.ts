@@ -30,6 +30,15 @@ export type AgentConfig = {
   env?: Record<string, string>;
   remoteUrl?: string;
   remoteHeaders?: Record<string, string>;
+  /** SSH tunnel config for connecting to a remote ACP agent.
+   *  When set, the agent is spawned via: ssh user@host hermes acp
+   *  No changes required on the remote Hermes side. */
+  sshConfig?: {
+    host: string;
+    port?: number; // default 22
+    user: string;
+    extraFlags?: string;
+  };
 
   // 进程选项
   processOptions?: {

@@ -41,6 +41,7 @@ import { NdjsonTransport } from '@process/acp/infra/NdjsonTransport';
 import { gracefulShutdown, waitForExit, waitForSpawn } from '@process/acp/infra/processUtils';
 import type { PromptContent, ProtocolHandlers } from '@process/acp/types';
 import type { ChildProcess } from 'node:child_process';
+import * as spawn from 'node:child_process';
 import * as fs from 'node:fs';
 
 const STARTUP_STDERR_MAX = 8192;
@@ -54,6 +55,19 @@ export type ProcessAcpClientOptions = {
   backend: string;
   handlers: ProtocolHandlers;
   gracePeriodMs?: number;
+  /** SSH tunnel config for connecting to a remote agent host. */
+  sshConfig?: SshConnectionConfig;
+};
+
+/** SSH connection config for remote agent connections via `ssh user@host hermes acp`. */
+export type SshConnectionConfig = {
+  host: string;
+  port?: number; // default 22
+  user: string;
+  /** Optional extra flags passed verbatim to the ssh command.
+   *  e.g. "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+   *  WARNING: disables host key verification — only use for testing/internal networks. */
+  extraFlags?: string;
 };
 
 export class ProcessAcpClient implements AcpClient {
@@ -94,11 +108,46 @@ export class ProcessAcpClient implements AcpClient {
 
   // ─── start() — spawn + init + startup failure watcher ─────
 
+  /**
+   * Build a shell command for connecting to a remote agent over SSH.
+   * Produces: ssh [-p PORT] [extraFlags] user@host hermes acp
+   */
+  private buildSshCommand(): string {
+    const { host, port = 22, user, extraFlags = '' } = this.options.sshConfig!;
+    return `ssh -p ${port} ${extraFlags} ${user}@${host} hermes acp`;
+  }
+
+  /**
+   * Spawn via SSH tunnel — wraps `hermes acp` over `ssh user@host hermes acp`.
+   * stdin/stdout are multiplexed over the SSH channel, so ACP JSON-RPC works identically
+   * to the local case without any protocol changes on the Hermes side.
+   */
+  private spawnViaSsh(): Promise<ChildProcess> {
+    return new Promise<ChildProcess>((resolve, reject) => {
+      const sshCmd = this.buildSshCommand();
+      const child = spawn.spawn('sh', ['-c', sshCmd], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        // SSH needs a TTY for interactive auth prompts, but our use case is
+        // key-based auth where the key is pre-shared. force false = stdin is
+        // a pipe (sufficient for ACP stdio tunnel).
+      });
+      // Report spawn errors before they get swallowed
+      child.on('error', (err) => reject(err));
+      child.stdout?.on('connect', () => resolve(child));
+      // If stdout never connects within 5s, the connection was refused/timeout
+      setTimeout(() => reject(new Error('SSH connection timeout')), 5000);
+    });
+  }
+
   async start(): Promise<InitializeResponse> {
-    // 1. Spawn child process
+    // 1. Spawn child process (local or via SSH)
     let child: ChildProcess;
     try {
-      child = await this.spawnFn();
+      if (this.options.sshConfig) {
+        child = await this.spawnViaSsh();
+      } else {
+        child = await this.spawnFn();
+      }
       await waitForSpawn(child);
     } catch (err) {
       throw new AgentSpawnError(this.options.backend, err);

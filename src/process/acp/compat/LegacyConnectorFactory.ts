@@ -40,7 +40,11 @@ const NPX_BACKENDS: Record<string, BuiltinConnectFn> = {
 export class LegacyConnectorFactory implements ClientFactory {
   create(config: AgentConfig, handlers: ProtocolHandlers): AcpClient {
     const spawnFn = () => spawnLegacyChild(config);
-    return new ProcessAcpClient(spawnFn, { backend: config.agentBackend, handlers });
+    return new ProcessAcpClient(spawnFn, {
+      backend: config.agentBackend,
+      handlers,
+      sshConfig: config.sshConfig,
+    });
   }
 }
 

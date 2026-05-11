@@ -107,6 +107,8 @@ export function toAgentConfig(old: OldAcpAgentConfig): AgentConfig {
     initialDesired: hasInitialDesired ? initialDesired : undefined,
 
     yoloMode: old.extra?.yoloMode,
+
+    sshConfig: old.extra?.sshConfig,
   };
 }
 
