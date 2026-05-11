@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { AcpBackendConfig } from '@/common/types/acpTypes';
+import type { AcpBackendConfig, SshConnectionConfig } from '@/common/types/acpTypes';
 import { acpConversation } from '@/common/adapter/ipcBridge';
-import { Alert, Avatar, Button, Collapse, Input, Typography } from '@arco-design/web-react';
+import { Alert, Avatar, Button, Collapse, Input, Radio, Select, Typography } from '@arco-design/web-react';
 import { Plus, Delete, CheckOne, CloseOne } from '@icon-park/react';
 import EmojiPicker from '@/renderer/components/chat/EmojiPicker';
 import CodeMirror from '@uiw/react-codemirror';
@@ -17,6 +17,8 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TestStatus = 'idle' | 'testing' | 'success' | 'fail_cli' | 'fail_acp';
+
+type TransportType = 'local' | 'ssh';
 
 export interface EnvVar {
   id: string;
@@ -86,13 +88,23 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
   const [jsonError, setJsonError] = useState('');
   const isJsonEditingRef = useRef(false);
   const [testStatus, setTestStatus] = useState<TestStatus>('idle');
+  const [transportType, setTransportType] = useState<TransportType>('local');
+  const [sshConfig, setSshConfig] = useState<SshConnectionConfig>({
+    host: '',
+    port: 22,
+    user: '',
+    identityFile: '',
+    extraFlags: '',
+  });
 
   const buildJsonFromForm = useCallback(
-    (opts?: { nameVal?: string; cmdVal?: string; argsVal?: string; envVal?: EnvVar[] }) => {
+    (opts?: { nameVal?: string; cmdVal?: string; argsVal?: string; envVal?: EnvVar[]; transportVal?: TransportType; sshVal?: SshConnectionConfig }) => {
       const nameVal = opts?.nameVal ?? name;
       const cmdVal = opts?.cmdVal ?? command;
       const argsVal = opts?.argsVal ?? argsString;
       const envVal = opts?.envVal ?? envVars;
+      const transportVal = opts?.transportVal ?? transportType;
+      const sshVal = opts?.sshVal ?? sshConfig;
       const config: Record<string, unknown> = {
         name: nameVal,
         defaultCliPath: cmdVal,
@@ -100,9 +112,18 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
         acpArgs: parseArgsString(argsVal),
         env: envVarsToObject(envVal),
       };
+      if (transportVal === 'ssh') {
+        config.sshConfig = {
+          host: sshVal.host,
+          port: sshVal.port,
+          user: sshVal.user,
+          identityFile: sshVal.identityFile || undefined,
+          extraFlags: sshVal.extraFlags || undefined,
+        };
+      }
       return JSON.stringify(config, null, 2);
     },
-    [name, command, argsString, envVars]
+    [name, command, argsString, envVars, transportType, sshConfig]
   );
 
   useEffect(() => {
@@ -121,12 +142,26 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
       setCommand(agent.defaultCliPath || '');
       setArgsString(agent.acpArgs?.join(' ') || '');
       setEnvVars(objectToEnvVars(agent.env));
+      if (agent.sshConfig) {
+        setTransportType('ssh');
+        setSshConfig({
+          host: agent.sshConfig.host || '',
+          port: agent.sshConfig.port ?? 22,
+          user: agent.sshConfig.user || '',
+          identityFile: agent.sshConfig.identityFile || '',
+          extraFlags: agent.sshConfig.extraFlags || '',
+        });
+      } else {
+        setTransportType('local');
+      }
     } else {
       setAvatar('🤖');
       setName('');
       setCommand('');
       setArgsString('');
       setEnvVars([]);
+      setTransportType('local');
+      setSshConfig({ host: '', port: 22, user: '', identityFile: '', extraFlags: '' });
     }
     setShowAdvanced(false);
   }, [agent]);
@@ -145,6 +180,18 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
       if (Array.isArray(parsed.acpArgs)) setArgsString(parsed.acpArgs.join(' '));
       if (parsed.env && typeof parsed.env === 'object') {
         setEnvVars(objectToEnvVars(parsed.env as Record<string, string>));
+      }
+      if (parsed.sshConfig) {
+        setTransportType('ssh');
+        setSshConfig({
+          host: parsed.sshConfig.host || '',
+          port: parsed.sshConfig.port ?? 22,
+          user: parsed.sshConfig.user || '',
+          identityFile: parsed.sshConfig.identityFile || '',
+          extraFlags: parsed.sshConfig.extraFlags || '',
+        });
+      } else {
+        setTransportType('local');
       }
     } catch {
       setJsonError('Invalid JSON');
@@ -214,9 +261,16 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
       enabled: agent?.enabled !== false,
       acpArgs: parsedArgs.length > 0 ? parsedArgs : undefined,
       env: Object.keys(envObj).length > 0 ? envObj : undefined,
+      sshConfig: transportType === 'ssh' ? {
+        host: sshConfig.host,
+        port: sshConfig.port ?? 22,
+        user: sshConfig.user,
+        identityFile: sshConfig.identityFile || undefined,
+        extraFlags: sshConfig.extraFlags || undefined,
+      } : undefined,
     };
     onSave(customAgent);
-  }, [agent, name, avatar, command, argsString, envVars, onSave]);
+  }, [agent, name, avatar, command, argsString, envVars, transportType, sshConfig, onSave]);
 
   const isSubmitDisabled = !name.trim() || !command.trim();
   const isTestDisabled = !command.trim() || testStatus === 'testing';
@@ -275,6 +329,75 @@ const InlineAgentEditor: React.FC<InlineAgentEditorProps> = ({ agent, onSave, on
         <Typography.Text type='secondary' className={fieldHelpClassName}>
           {t('settings.argsHelp')}
         </Typography.Text>
+      </div>
+
+      {/* Transport Type */}
+      <div>
+        <Typography.Text className={fieldLabelClassName}>Connection Transport</Typography.Text>
+        <Radio.Group
+          value={transportType}
+          onChange={(val) => setTransportType(val as TransportType)}
+          className='mb-8px'
+        >
+          <Radio value='local'>Local process</Radio>
+          <Radio value='ssh'>SSH tunnel (remote agent)</Radio>
+        </Radio.Group>
+        {transportType === 'ssh' && (
+          <div className='flex flex-col gap-10px rounded-10px border border-solid border-[var(--color-border)] bg-[var(--color-fill-1)] p-12px'>
+            <div className='grid grid-cols-2 gap-10px'>
+              <div>
+                <Typography.Text className='mb-4px block text-12px font-medium text-t-secondary'>Host *</Typography.Text>
+                <Input
+                  size='large'
+                  value={sshConfig.host}
+                  onChange={(v) => setSshConfig((s) => ({ ...s, host: v }))}
+                  placeholder='100.83.178.139'
+                />
+              </div>
+              <div>
+                <Typography.Text className='mb-4px block text-12px font-medium text-t-secondary'>Port</Typography.Text>
+                <Input
+                  size='large'
+                  value={String(sshConfig.port ?? 22)}
+                  onChange={(v) => setSshConfig((s) => ({ ...s, port: parseInt(v) || 22 }))}
+                  placeholder='22'
+                />
+              </div>
+            </div>
+            <div className='grid grid-cols-2 gap-10px'>
+              <div>
+                <Typography.Text className='mb-4px block text-12px font-medium text-t-secondary'>User *</Typography.Text>
+                <Input
+                  size='large'
+                  value={sshConfig.user}
+                  onChange={(v) => setSshConfig((s) => ({ ...s, user: v }))}
+                  placeholder='rob'
+                />
+              </div>
+              <div>
+                <Typography.Text className='mb-4px block text-12px font-medium text-t-secondary'>Private Key</Typography.Text>
+                <Input
+                  size='large'
+                  value={sshConfig.identityFile}
+                  onChange={(v) => setSshConfig((s) => ({ ...s, identityFile: v }))}
+                  placeholder='~/.ssh/id_rsa'
+                />
+              </div>
+            </div>
+            <div>
+              <Typography.Text className='mb-4px block text-12px font-medium text-t-secondary'>Extra SSH Flags</Typography.Text>
+              <Input
+                size='large'
+                value={sshConfig.extraFlags}
+                onChange={(v) => setSshConfig((s) => ({ ...s, extraFlags: v }))}
+                placeholder='-o StrictHostKeyChecking=no'
+              />
+              <Typography.Text type='secondary' className='mt-4px block text-11px text-t-tertiary'>
+                Additional flags passed to ssh. Use for host key options in testing.
+              </Typography.Text>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Environment Variables */}

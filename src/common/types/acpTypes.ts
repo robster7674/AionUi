@@ -4,6 +4,24 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/**
+ * SSH connection configuration for remote agent transport.
+ * When sshConfig is set on a custom agent, the agent process is spawned
+ * over SSH instead of running locally.
+ */
+export interface SshConnectionConfig {
+  /** Remote host address (IP or hostname) */
+  host: string;
+  /** SSH port (default: 22) */
+  port?: number;
+  /** SSH username */
+  user: string;
+  /** Path to SSH private key (default: ~/.ssh/id_rsa) */
+  identityFile?: string;
+  /** Additional SSH arguments (e.g. "-o StrictHostKeyChecking=no") */
+  extraFlags?: string;
+}
+
 export const CODEX_ACP_BRIDGE_VERSION = '0.9.5';
 export const CODEX_ACP_NPX_PACKAGE = `@zed-industries/codex-acp@${CODEX_ACP_BRIDGE_VERSION}`;
 
@@ -299,6 +317,15 @@ export interface AcpBackendConfig {
    * Builtin skills (in _builtin/ directory) are auto-injected by default; skills in this list will be excluded.
    */
   disabledBuiltinSkills?: string[];
+
+  /**
+   * SSH transport config for remote agents.
+   * When set, the agent process is spawned over SSH instead of locally.
+   *
+   * SSH 传输配置，用于连接远程机器上的 agent。
+   * 设置后，agent 进程将通过 SSH 在远程机器上启动。
+   */
+  sshConfig?: SshConnectionConfig;
 }
 
 // 所有后端配置 - 包括暂时禁用的 / All backend configurations - including temporarily disabled ones
