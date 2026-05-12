@@ -44,6 +44,13 @@ export type OldAcpAgentConfig = {
       env: Array<{ name: string; value: string }>;
     };
     pendingConfigOptions?: Record<string, string>;
+    sshConfig?: {
+      host: string;
+      port?: number;
+      user: string;
+      extraFlags?: string;
+    };
+    remoteUrl?: string;
   };
   onStreamEvent: (data: unknown) => void;
   onSignalEvent?: (data: unknown) => void;
@@ -109,6 +116,7 @@ export function toAgentConfig(old: OldAcpAgentConfig): AgentConfig {
     yoloMode: old.extra?.yoloMode,
 
     sshConfig: old.extra?.sshConfig,
+    remoteUrl: old.extra?.remoteUrl,
   };
 }
 
