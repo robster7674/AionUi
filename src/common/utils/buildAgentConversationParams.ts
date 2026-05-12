@@ -29,6 +29,8 @@ export type BuildAgentConversationInput = {
   presetResources?: BuildAgentConversationPresetResources;
   sessionMode?: string;
   currentModelId?: string;
+  /** Remote WebSocket URL for ACP-over-network connections (hermes --listen) */
+  remoteUrl?: string;
   extra?: Partial<ICreateConversationParams['extra']>;
 };
 
@@ -66,6 +68,7 @@ export function buildAgentConversationParams(input: BuildAgentConversationInput)
     presetResources,
     sessionMode,
     currentModelId,
+    remoteUrl,
     extra: extraOverrides,
   } = input;
 
@@ -103,6 +106,7 @@ export function buildAgentConversationParams(input: BuildAgentConversationInput)
 
   if (sessionMode) extra.sessionMode = sessionMode;
   if (currentModelId) extra.currentModelId = currentModelId;
+  if (remoteUrl) extra.remoteUrl = remoteUrl;
 
   return {
     type,

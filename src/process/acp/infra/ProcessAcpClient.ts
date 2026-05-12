@@ -64,6 +64,8 @@ export type SshConnectionConfig = {
   host: string;
   port?: number; // default 22
   user: string;
+  /** Path to SSH private key (default: ~/.ssh/id_rsa) */
+  identityFile?: string;
   /** Optional extra flags passed verbatim to the ssh command.
    *  e.g. "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
    *  WARNING: disables host key verification — only use for testing/internal networks. */
@@ -110,11 +112,12 @@ export class ProcessAcpClient implements AcpClient {
 
   /**
    * Build a shell command for connecting to a remote agent over SSH.
-   * Produces: ssh [-p PORT] [extraFlags] user@host hermes acp
+   * Produces: ssh [-i identity] [-p PORT] [extraFlags] user@host hermes acp
    */
   private buildSshCommand(): string {
-    const { host, port = 22, user, extraFlags = '' } = this.options.sshConfig!;
-    return `ssh -p ${port} ${extraFlags} ${user}@${host} hermes acp`;
+    const { host, port = 22, user, identityFile, extraFlags = '' } = this.options.sshConfig!;
+    const identityArg = identityFile ? `-i ${identityFile}` : '';
+    return `ssh ${identityArg} -p ${port} ${extraFlags} ${user}@${host} hermes acp`;
   }
 
   /**
